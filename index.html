@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>漢字－拼音配對遊戲</title>
+  <style>
+    :root{
+      --bg:#0f172a;          /* slate-900 */
+      --panel:#111827;       /* gray-900 */
+      --muted:#94a3b8;       /* slate-400 */
+      --text:#e5e7eb;        /* gray-200 */
+      --accent:#22c55e;      /* green-500 */
+      --accent-2:#60a5fa;    /* blue-400 */
+      --danger:#ef4444;      /* red-500 */
+      --card:#1f2937;        /* gray-800 */
+      --card-face:#0b1020;   /* custom dark face */
+      --shadow: 0 10px 25px rgba(0,0,0,.4);
+      --radius: 16px;
+    }
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Noto Sans TC", "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #1d2a5e 0%, transparent 60%), var(--bg);
+      color:var(--text);
+      display:flex; flex-direction:column;
+    }
+    header{
+      padding:18px 20px;
+      display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+      background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,0));
+      position:sticky; top:0; z-index:5; backdrop-filter: blur(6px);
+      border-bottom:1px solid rgba(255,255,255,.06);
+    }
+    header h1{
+      font-size:clamp(18px, 2.5vw, 22px);
+      margin:0; letter-spacing:.5px; font-weight:700;
+      display:flex; align-items:center; gap:10px;
+    }
+    header .stat{
+      margin-left:auto; display:flex; gap:14px; flex-wrap:wrap;
+      font-size:14px; color:var(--muted);
+    }
+    header .stat b{ color:var(--text) }
+    .controls{ display:flex; gap:8px; flex-wrap:wrap }
+    button, .toggle, select{
+      background:var(--panel);
+      color:var(--text);
+      padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.08);
+      cursor:pointer; box-shadow:var(--shadow);
+      font-size:14px;
+    }
+    button:hover, .toggle:hover, select:hover{ filter:brightness(1.05) }
+    button.primary{ background: linear-gradient(135deg, #16a34a, #22c55e); border:none; color:white }
+    .toggle{ display:flex; align-items:center; gap:8px }
+    .toggle input{ accent-color:#22c55e }
+    main{ padding:18px; padding-top:10px; flex:1; display:grid; place-items:center }
+    .grid{
+      width:min(1100px, 100%);
+      display:grid; gap:10px;
+      grid-template-columns: repeat(auto-fit, minmax(110px,1fr));
+    }
+    @media (min-width: 768px){
+      .grid{ gap:12px; grid-template-columns: repeat(auto-fit, minmax(140px,1fr)); }
+    }
+    .card{
+      position:relative; height:120px; perspective:1000px; outline: none;
+    }
+    @media (min-width: 768px){ .card{ height:150px } }
+    .inner{
+      position:absolute; inset:0; transition:transform .38s cubic-bezier(.2,.7,.2,1);
+      transform-style:preserve-3d; border-radius:var(--radius);
+      box-shadow:var(--shadow);
+    }
+    .card.flipped .inner{ transform: rotateY(180deg) }
+    .face{
+      position:absolute; inset:0; border-radius:var(--radius);
+      display:flex; align-items:center; justify-content:center; text-align:center;
+      padding:10px;
+      backface-visibility:hidden; -webkit-backface-visibility:hidden;
+      border:1px solid rgba(255,255,255,.08);
+    }
+    .front{
+      background: radial-gradient(600px 240px at 50% -30%, rgba(255,255,255,.08), transparent 60%), var(--card);
+      color:var(--text);
+    }
+    .back{
+      background: radial-gradient(500px 220px at 50% 120%, rgba(34,197,94,.15), transparent 60%), var(--card-face);
+      transform: rotateY(180deg);
+      color:#eafff1;
+    }
+    .type{
+      position:absolute; top:8px; left:10px;
+      font-size:12px; letter-spacing:.5px; color:var(--muted)
+    }
+    .content{
+      font-size: clamp(18px, 3.6vw, 28px);
+      line-height:1.2; font-weight:700;
+      word-break:keep-all;
+    }
+    .content.pinyin{ font-weight:650; letter-spacing:.5px }
+    .matched .front, .matched .back{
+      background: linear-gradient(135deg, rgba(34,197,94,.18), rgba(34,197,94,.05));
+      border-color: rgba(34,197,94,.5);
+    }
+    .footer{
+      padding:14px 18px; color:var(--muted); font-size:13px; text-align:center
+    }
+    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0 }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>漢字－拼音配對遊戲</h1>
+    <div class="controls" role="group" aria-label="遊戲控制">
+      <button id="newGameBtn" class="primary" aria-label="開始新遊戲">新局 / 重新洗牌</button>
+      <label class="toggle" for="ttsToggle">
+        <input id="ttsToggle" type="checkbox" checked />
+        自動朗讀
+      </label>
+      <label class="toggle" for="subsetSelect">
+        題量：
+        <select id="subsetSelect" aria-label="選擇本局的詞數">
+          <option value="26">全部 26 詞（52 張）</option>
+          <option value="18">18 詞（36 張）</option>
+          <option value="12" selected>12 詞（24 張）</option>
+          <option value="8">8 詞（16 張）</option>
+        </select>
+      </label>
+    </div>
+    <div class="stat" aria-live="polite">
+      <span>步數：<b id="moves">0</b></span>
+      <span>配對：<b id="pairs">0</b>/<b id="totalPairs">0</b></span>
+      <span>時間：<b id="timer">00:00</b></span>
+    </div>
+  </header>
+
+  <main>
+    <div id="grid" class="grid" aria-label="配對卡片區" role="grid"></div>
+  </main>
+
+  <div class="footer">
+    <span>鍵盤可用：使用 <kbd>Tab</kbd> 與 <kbd>Enter</kbd>/<kbd>Space</kbd> 翻牌。</span>
+  </div>
+
+  <div id="live" class="sr-only" aria-live="polite"></div>
+
+  <script>
+    // ======== 資料：生詞與對應拼音（含聲調） ========
+    const DATA = [
+      { id: 1,  hanzi: "好彩頭",     pinyin: "hǎo cǎitóu" },
+      { id: 2,  hanzi: "發財",       pinyin: "fācái" },
+      { id: 3,  hanzi: "元寶",       pinyin: "yuánbǎo" },
+      { id: 4,  hanzi: "年年有餘",   pinyin: "niánnián yǒu yú" },
+      { id: 5,  hanzi: "長命百歲",   pinyin: "chángmìng bǎi suì" },
+      { id: 6,  hanzi: "健康長壽",   pinyin: "jiànkāng chángshòu" },
+      { id: 7,  hanzi: "團圓",       pinyin: "tuányuán" },
+      { id: 8,  hanzi: "平安",       pinyin: "píng'ān" },
+      { id: 9,  hanzi: "大吉大利",   pinyin: "dàjí dàlì" },
+      { id:10,  hanzi: "事事如意",   pinyin: "shìshì rúyì" },
+      { id:11,  hanzi: "多子多孫",   pinyin: "duōzǐ duōsūn" },
+      { id:12,  hanzi: "旺來",       pinyin: "wànglái" },
+      { id:13,  hanzi: "分離",       pinyin: "fēnlí" },
+      { id:14,  hanzi: "蘿蔔糕",     pinyin: "luóbo gāo" },
+      { id:15,  hanzi: "發糕",       pinyin: "fāgāo" },
+      { id:16,  hanzi: "水餃",       pinyin: "shuǐjiǎo" },
+      { id:17,  hanzi: "魚",         pinyin: "yú" },
+      { id:18,  hanzi: "長年菜",     pinyin: "chángniáncài" },
+      { id:19,  hanzi: "湯圓",       pinyin: "tāngyuán" },
+      { id:20,  hanzi: "蘋果",       pinyin: "píngguǒ" },
+      { id:21,  hanzi: "橘子",       pinyin: "júzi" },
+      { id:22,  hanzi: "柿子",       pinyin: "shìzi" },
+      { id:23,  hanzi: "葡萄",       pinyin: "pútáo" },
+      { id:24,  hanzi: "鳳梨",       pinyin: "fènglí" },
+      { id:25,  hanzi: "釋迦",       pinyin: "shìjiā" },
+      { id:26,  hanzi: "梨子",       pinyin: "lízi" },
+    ];
+
+    // 由 id 取得漢字：讓「拼音卡也念漢字」
+    const HANZI_BY_ID = Object.fromEntries(DATA.map(o => [String(o.id), o.hanzi]));
+
+    // ======== 工具函式 ========
+    const $ = sel => document.querySelector(sel);
+    const announce = msg => { const live = $('#live'); live.textContent = msg; };
+    const shuffle = arr => {
+      const a = arr.slice();
+      for (let i=a.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [a[i],a[j]] = [a[j],a[i]];
+      }
+      return a;
+    };
+    const choice = (arr, n) => shuffle(arr).slice(0, n);
+
+    // ======== 遊戲狀態 ========
+    let first = null, second = null, lock = false;
+    let moves = 0, pairs = 0, totalPairs = 0;
+    let t0 = 0, timerId = null;
+    let autoTTS = true;
+
+    // ======== 語音：強制中文語音，否則不發音 ========
+    let zhVoice = null;
+    function pickZhVoice() {
+      const vs = window.speechSynthesis?.getVoices?.() || [];
+      zhVoice = vs.find(v => /^zh(-|_)?TW/i.test(v.lang))
+             || vs.find(v => /^zh(-|_)?CN/i.test(v.lang))
+             || null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = pickZhVoice;
+      setTimeout(pickZhVoice, 300);
+    }
+    function speak(text) {
+      try{
+        if(!autoTTS || !("speechSynthesis" in window)) return;
+        if(!zhVoice) pickZhVoice();
+        if(!zhVoice) return; // 沒有中文語音就靜音，避免英文腔
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = zhVoice.lang;
+        u.voice = zhVoice;
+        u.rate = 1.0; u.pitch = 1.0;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }catch(e){}
+    }
+
+    // ======== 卡片生成 ========
+    function makeCard({id, label, type}){
+      const card = document.createElement('button');
+      card.className = 'card';
+      card.setAttribute('role','gridcell');
+      card.setAttribute('aria-label', `${type === 'hanzi' ? '漢字' : '拼音'}：${label}`);
+      card.dataset.id = id;
+      card.dataset.type = type;
+      card.tabIndex = 0;
+
+      const inner = document.createElement('div');
+      inner.className = 'inner';
+      const front = document.createElement('div');
+      front.className = 'face front';
+      const back = document.createElement('div');
+      back.className = 'face back';
+
+      const tpFront = document.createElement('div');
+      tpFront.className = 'type';
+      tpFront.textContent = '翻開查看';
+      const tpBack = document.createElement('div');
+      tpBack.className = 'type';
+      tpBack.textContent = type === 'hanzi' ? '漢字' : '拼音';
+
+      const content = document.createElement('div');
+      content.className = 'content ' + (type==='pinyin' ? 'pinyin':'');
+      content.textContent = label;
+
+      front.appendChild(tpFront);
+      back.appendChild(tpBack);
+      back.appendChild(content);
+      inner.appendChild(front);
+      inner.appendChild(back);
+      card.appendChild(inner);
+
+      card.addEventListener('click', ()=> onFlip(card));
+      card.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); card.click(); }
+      });
+
+      return card;
+    }
+
+    function onFlip(card){
+      if(lock || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+
+      card.classList.add('flipped');
+
+      const id = card.dataset.id;
+      const type = card.dataset.type;
+      const label = card.querySelector('.content')?.textContent || '';
+
+      // 發音策略：
+      // - 漢字卡：念漢字
+      // - 拼音卡：也念該詞的漢字（避免英文腔與 TTS 對拼音的不穩定）
+      if (type === 'hanzi') {
+        speak(label);
+      } else if (type === 'pinyin') {
+        speak(HANZI_BY_ID[id] || label);
+      }
+
+      if(!first){
+        first = card;
+        announce('第一張已翻開');
+        return;
+      }
+      second = card;
+      lock = true;
+      moves++;
+      $('#moves').textContent = moves;
+
+      const isMatch = first.dataset.id === second.dataset.id && first.dataset.type !== second.dataset.type;
+
+      if(isMatch){
+        setTimeout(()=>{
+          first.classList.add('matched'); second.classList.add('matched');
+          first.setAttribute('aria-disabled','true');
+          second.setAttribute('aria-disabled','true');
+          first = second = null;
+          lock = false;
+          pairs++;
+          $('#pairs').textContent = pairs;
+          announce('配對成功');
+          if(pairs === totalPairs){
+            stopTimer();
+            setTimeout(()=>{
+              alert(`完成！步數：${moves}；用時：${$('#timer').textContent}`);
+            }, 150);
+          }
+        }, 350);
+      }else{
+        setTimeout(()=>{
+          first.classList.remove('flipped');
+          second.classList.remove('flipped');
+          first = second = null;
+          lock = false;
+          announce('配對失敗，請再試一次');
+        }, 650);
+      }
+    }
+
+    // ======== 遊戲初始化／重置 ========
+    function buildDeck(pairCount){
+      const pool = choice(DATA, pairCount);
+      totalPairs = pool.length; pairs = 0; moves = 0;
+      $('#pairs').textContent = pairs;
+      $('#moves').textContent = moves;
+      $('#totalPairs').textContent = totalPairs;
+
+      // 將每個詞拆成兩張卡：漢字／拼音
+      const deck = [];
+      for(const item of pool){
+        deck.push({ id:item.id, label:item.hanzi, type:'hanzi' });
+        deck.push({ id:item.id, label:item.pinyin, type:'pinyin' });
+      }
+      return shuffle(deck);
+    }
+
+    function mountGrid(deck){
+      const grid = $('#grid');
+      grid.innerHTML = '';
+      deck.forEach(c => grid.appendChild(makeCard(c)));
+    }
+
+    function startTimer(){
+      t0 = Date.now();
+      if(timerId) clearInterval(timerId);
+      timerId = setInterval(()=>{
+        const s = Math.floor((Date.now()-t0)/1000);
+        const mm = String(Math.floor(s/60)).padStart(2,'0');
+        const ss = String(s%60).padStart(2,'0');
+        $('#timer').textContent = `${mm}:${ss}`;
+      }, 250);
+    }
+    function stopTimer(){
+      if(timerId) clearInterval(timerId);
+      timerId = null;
+    }
+
+    function newGame(){
+      first = second = null; lock = false;
+      autoTTS = $('#ttsToggle').checked;
+      const n = parseInt($('#subsetSelect').value, 10);
+      const deck = buildDeck(n);
+      mountGrid(deck);
+      stopTimer(); startTimer();
+      announce('新局開始，祝你玩得開心！');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ======== 事件繫結 ========
+    $('#newGameBtn').addEventListener('click', newGame);
+    $('#subsetSelect').addEventListener('change', newGame);
+    $('#ttsToggle').addEventListener('change', ()=>{ autoTTS = $('#ttsToggle').checked; });
+
+    // 首次載入
+    window.addEventListener('load', newGame);
+  </script>
+</body>
+</html>
